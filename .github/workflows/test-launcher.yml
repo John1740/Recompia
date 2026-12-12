@@ -1,0 +1,64 @@
+# Fork-only test build (not part of any pull request): the Windows launcher alone, as release.yml's windows-launcher job builds it,
+# without the save editor (PokoHex) and without the ratings token. The result is recompia.exe as an artifact, to try in an existing
+# install in place of its Recompia.exe.
+name: Test launcher build
+
+on:
+  push:
+    branches: ['test/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-launcher:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher/src-tauri
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: launcher/package-lock.json
+
+      - name: Front end
+        working-directory: launcher
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          npm run build
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Tests (the changed modules)
+        working-directory: launcher/src-tauri
+        run: |
+          cargo test --locked -- modtopia_ffi mods_catalog mods_update mods_install
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Launcher
+        working-directory: launcher
+        run: |
+          # the version of the release it is tested in (0.25.3), as release.yml stamps a tagged build: the repository carries 0.1.1
+          $c = 'src-tauri/tauri.conf.json'; (Get-Content -Raw $c) -replace '"version": "[^"]*"', '"version": "0.25.3"' | Set-Content -NoNewline $c
+          $t = 'src-tauri/Cargo.toml'; (Get-Content -Raw $t) -replace '(?m)^version = "[^"]*"', 'version = "0.25.3"' | Set-Content -NoNewline $t
+          npm run tauri build
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force ../work/win-launcher | Out-Null
+          Copy-Item src-tauri/target/release/recompia.exe ../work/win-launcher/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recompia-launcher-test
+          path: work/win-launcher
+          compression-level: 6
