@@ -49,6 +49,9 @@ jobs:
       - name: Launcher
         working-directory: launcher
         run: |
+          # the version of the release it is tested in (0.25.3), as release.yml stamps a tagged build: the repository carries 0.1.1
+          $c = 'src-tauri/tauri.conf.json'; (Get-Content -Raw $c) -replace '"version": "[^"]*"', '"version": "0.25.3"' | Set-Content -NoNewline $c
+          $t = 'src-tauri/Cargo.toml'; (Get-Content -Raw $t) -replace '(?m)^version = "[^"]*"', 'version = "0.25.3"' | Set-Content -NoNewline $t
           npm run tauri build
           if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory -Force ../work/win-launcher | Out-Null
